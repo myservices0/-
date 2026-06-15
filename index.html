@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Portal Workspace</title>
+    <style>
+        :root {
+            --bg-sidebar: #191b1d;
+            --bg-subframe: #222527;
+            --bg-canvas: #2c3033;
+            --accent-brand: #3f51b5;
+            --accent-glow: #5c6bc0;
+            --text-primary: #f5f6f7;
+            --text-secondary: #90a4ae;
+            --input-box: #242729;
+            --border-line: #373b3e;
+            --success-green: #2e7d32;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        body { display: flex; height: 100vh; background-color: var(--bg-canvas); color: var(--text-primary); overflow: hidden; }
+
+        /* Full Screen Gateway Overlay (Covers the UI by default) */
+        .gateway-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #131416; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 24px; }
+        .gateway-box { background: #1c1e20; width: 100%; max-width: 420px; padding: 32px; border-radius: 8px; border: 1px solid var(--border-line); box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 16px; }
+        .gateway-btn { padding: 12px; background: var(--accent-brand); border: none; border-radius: 6px; color: white; font-weight: 600; cursor: pointer; font-size: 1rem; transition: background 0.15s; }
+        .gateway-btn:hover { background: var(--accent-glow); }
+        .gateway-btn.secondary { background: #323639; color: var(--text-secondary); border: 1px solid var(--border-line); }
+        .gateway-btn.secondary:hover { color: white; background: #3d4246; }
+        .gateway-input { width: 100%; padding: 12px; background: var(--input-box); border: 1px solid var(--border-line); border-radius: 6px; color: white; font-size: 0.95rem; }
+        .gateway-input:focus { outline: none; border-color: var(--accent-glow); }
+
+        /* Main Workspace Controls (Hidden behind gateway initially) */
+        .sidebar-servers { width: 76px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-line); display: flex; flex-direction: column; align-items: center; padding-top: 15px; gap: 12px; }
+        .server-bubble { width: 50px; height: 50px; background-color: #3a3f42; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.2s; color: var(--text-secondary); }
+        .server-bubble:hover, .server-bubble.active { background-color: var(--accent-brand); color: white; border-radius: 12px; }
+        .btn-add-server { background-color: transparent; border: 2px dashed var(--text-secondary); color: var(--text-secondary); font-size: 1.4rem; }
+        .btn-add-server:hover { border-color: white; color: white; }
+
+        .sidebar-channels { width: 250px; background-color: var(--bg-subframe); border-right: 1px solid var(--border-line); display: flex; flex-direction: column; }
+        .workspace-header { height: 56px; border-bottom: 1px solid var(--border-line); display: flex; align-items: center; padding: 0 20px; font-weight: 700; }
+        .directory-scroll { flex: 1; padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+        .directory-item { padding: 8px 12px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
+        .directory-item:hover, .directory-item.active { background-color: rgba(255,255,255,0.04); color: var(--text-primary); }
+        .directory-item::before { content: "•"; margin-right: 10px; color: var(--text-secondary); }
+        .directory-item.active::before { color: var(--accent-glow); }
+        .action-footer-btn { margin: 6px 12px; padding: 10px; background: #323639; border: 1px solid var(--border-line); border-radius: 6px; color: white; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-align: center; }
+        .action-footer-btn:hover { background: #3d4246; }
+
+        .canvas-chat { flex: 1; display: flex; flex-direction: column; background-color: var(--bg-canvas); }
+        .canvas-header { height: 56px; border-bottom: 1px solid var(--border-line); display: flex; align-items: center; padding: 0 24px; }
+        .canvas-title { font-weight: 600; font-size: 0.95rem; }
+        .stream-feed { flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+        
+        .entry-row { display: flex; gap: 16px; align-items: flex-start; }
+        .entry-badge { width: 38px; height: 38px; background: #454a4e; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+        .entry-contents { display: flex; flex-direction: column; gap: 4px; }
+        .entry-meta { display: flex; align-items: center; gap: 10px; }
+        .entry-user { font-weight: 600; font-size: 0.9rem; color: white; }
+        .entry-stamp { font-size: 0.75rem; color: var(--text-secondary); }
+        .entry-text { font-size: 0.9rem; color: #e0e0e0; line-height: 1.5; white-space: pre-wrap; }
+
+        /* Configuration Modals Layouts */
+        .overlay-cover { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; padding: 20px; z-index: 1000; backdrop-filter: blur(2px); }
+        .modal-container { background: var(--bg-subframe); padding: 30px; border-radius: 8px; width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 16px; border: 1px solid var(--border-line); }
+        .modal-field { width: 100%; padding: 12px; background: var(--bg-canvas); border: 1px solid var(--border-line); border-radius: 6px; color: white; font-size: 0.95rem; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 12px; }
+        .btn-modal { padding: 10px 20px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+        .btn-modal.confirm { background-color: var(--accent-brand); color: white; }
+        .btn-modal.cancel { background: transparent; color: var(--text-secondary); }
+        .clipboard-box { background: #191b1d; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 0.8rem; word-break: break-all; color: #81c784; border: 1px solid var(--success-green); margin-top: 8px; user-select: all; }
+    </style>
+</head>
+<body>
+
+    <div class="gateway-overlay" id="gateway-frame">
+        <div class="gateway-box" id="gate-landing-view">
+            <h2 style="text-align: center; margin-bottom: 8px;">Enterprise Hub</h2>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; text-align: center; margin-bottom: 10px;">Select access tier option to continue.</p>
+            <button class="gateway-btn" onclick="switchGatewayView('gate-client-view')">Sign In / Make Account</button>
+            <button class="gateway-btn secondary" onclick="switchGatewayView('gate-manager-view')">Console Portal</button>
+        </div>
+
+        <div class="gateway-box" id="gate-client-view" style="display: none;">
+            <h3>Create Client Account</h3>
+            <p style="color: var(--text-secondary); font-size: 0.85rem;">Input configuration info. Submitting fires profile updates to managers.</p>
+            <input type="text" id="client-name" class="gateway-input" placeholder="Your Name">
+            <input type="email" id="client-email" class="gateway-input" placeholder="Your Email Address">
+            <textarea id="client-msg" class="gateway-input" rows="3" placeholder="Add a custom account message or project requirements..."></textarea>
+            <button class="gateway-btn" onclick="submitClientAccount()">Submit Registration</button>
+            <button class="gateway-btn secondary" onclick="switchGatewayView('gate-landing-view')">Back</button>
+        </div>
+
+        <div class="gateway-box" id="gate-manager-view" style="display: none;">
+            <h3>Manager Verification Panel</h3>
+            <div id="manager-credential-fields">
+                <input type="text" id="manager-name" class="gateway-input" placeholder="Admin Name" style="margin-bottom:12px;">
+                <input type="email" id="manager-email" class="gateway-input" placeholder="Admin Email Address" style="margin-bottom:12px;">
+                <button class="gateway-btn" style="width:100%;" onclick="requestVerificationCode()">Send Verification Code</button>
+            </div>
+            <div id="manager-challenge-fields" style="display: none;">
+                <p style="color: #81c784; font-size: 0.85rem; margin-bottom: 8px;">Verification token dispatched safely to background terminal console log.</p>
+                <input type="text" id="manager-code" class="gateway-input" placeholder="Enter 6-Digit Code" style="margin-bottom:12px;">
+                <button class="gateway-btn" style="width:100%;" onclick="submitVerificationChallenge()">Verify & Authenticate</button>
+            </div>
+            <button class="gateway-btn secondary" onclick="switchGatewayView('gate-landing-view')" style="width:100%; margin-top:8px;">Back</button>
+        </div>
+    </div>
+
+    <div class="sidebar-servers" id="ui-server-list">
+        <div class="server-bubble btn-add-server" onclick="toggleModal('modal-server', true)">+</div>
+    </div>
+
+    <div class="sidebar-channels">
+        <div class="workspace-header" id="ui-server-title">Operations Control</div>
+        <div class="directory-scroll" id="ui-channel-list"></div>
+        <button class="action-footer-btn" onclick="toggleModal('modal-channel', true)">+ Create Channel</button>
+        <button class="action-footer-btn" style="border-color: var(--success-green); color: #81c784;" onclick="toggleModal('modal-webhook', true)">🔌 Core Integrations</button>
+    </div>
+
+    <div class="canvas-chat">
+        <div class="canvas-header">
+            <div class="canvas-title" id="ui-active-title">// awaiting-auth</div>
+        </div>
+        <div class="stream-feed" id="ui-message-stream"></div>
+    </div>
+
+    <div class="overlay-cover" id="modal-server"><div class="modal-container"><h3>Provision Server</h3><input type="text" id="server-name-input" class="modal-field" placeholder="Server Name"><div class="modal-actions"><button class="btn-modal cancel" onclick="toggleModal('modal-server', false)">Cancel</button><button class="btn-modal confirm" onclick="submitServer()">Provision</button></div></div></div>
+    <div class="overlay-cover" id="modal-channel"><div class="modal-container"><h3>Add Text Channel</h3><input type="text" id="channel-name-input" class="modal-field" placeholder="Channel Name"><div class="modal-actions"><button class="btn-modal cancel" onclick="toggleModal('modal-channel', false)">Cancel</button><button class="btn-modal confirm" onclick="submitChannel()">Add Node</button></div></div></div>
+    <div class="overlay-cover" id="modal-webhook"><div class="modal-container"><h3>Initialize Webhook</h3><input type="text" id="hook-name" class="modal-field" placeholder="Webhook Name"><input type="text" id="hook-avatar" class="modal-field" placeholder="Emoji Symbol"><div class="modal-actions"><button class="btn-modal cancel" onclick="toggleModal('modal-webhook', false)">Close</button><button class="btn-modal confirm" onclick="submitWebhook()">Generate</button></div><div id="webhook-output" style="display: none;"><div style="font-size: 0.8rem; margin-top: 5px; color: var(--text-secondary);">Webhook URL:</div><div class="clipboard-box" id="webhook-url-box"></div></div></div></div>
+
+    <script>
+        let cachedData = { servers: {}, messages: {} };
+        let currentServerId = 'srv_ops_room';
+        let currentChannelId = 'ch_incoming_leads';
+
+        function switchGatewayView(viewId) {
+            document.getElementById('gate-landing-view').style.display = 'none';
+            document.getElementById('gate-client-view').style.display = 'none';
+            document.getElementById('gate-manager-view').style.display = 'none';
+            document.getElementById(viewId).style.display = 'flex';
+        }
+
+        async function submitClientAccount() {
+            const name = document.getElementById('client-name').value;
+            const email = document.getElementById('client-email').value;
+            const message = document.getElementById('client-msg').value;
+            if(!name || !email) return alert("Please fill out your Name and Email address.");
+
+            const res = await fetch('/api/auth/register-client', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ name, email, message })
+            });
+            
+            if(res.ok) {
+                alert("Account created successfully! Your request has been forwarded to management.");
+                document.getElementById('client-name').value = '';
+                document.getElementById('client-email').value = '';
+                document.getElementById('client-msg').value = '';
+                switchGatewayView('gate-landing-view');
+            }
+        }
+
+        async function requestVerificationCode() {
+            const name = document.getElementById('manager-name').value;
+            const email = document.getElementById('manager-email').value;
+
+            try {
+                const res = await fetch('/api/auth/verify-request', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ name, email })
+                });
+                
+                if(res.ok) {
+                    document.getElementById('manager-credential-fields').style.display = 'none';
+                    document.getElementById('manager-challenge-fields').style.display = 'block';
+                } else {
+                    const data = await res.json();
+                    alert(data.error);
+                }
+            } catch (err) { alert("Authentication module unreachable."); }
+        }
+
+        async function submitVerificationChallenge() {
+            const email = document.getElementById('manager-email').value;
+            const code = document.getElementById('manager-code').value;
+
+            const res = await fetch('/api/auth/verify-confirm', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ email, code })
+            });
+
+            if(res.ok) {
+                document.getElementById('gateway-frame').style.display = 'none'; // Clear overlay lock
+                await syncDataCache(true);
+                setInterval(() => syncDataCache(false), 2500); // Start background long polling sync
+            } else {
+                alert("Invalid verification code profile.");
+            }
+        }
+
+        // Standard Management Controls UI Sync Operations
+        async function syncDataCache(forceRenderAll = false) {
+            const res = await fetch('/api/data');
+            cachedData = await res.json();
+            if (forceRenderAll) renderLayoutStructure();
+            else renderDataFeeds();
+        }
+
+        function renderLayoutStructure() {
+            const sList = document.getElementById('ui-server-list');
+            sList.querySelectorAll('.server-bubble:not(.btn-add-server)').forEach(el => el.remove());
+            Object.keys(cachedData.servers).forEach(id => {
+                const b = document.createElement('div');
+                b.className = `server-bubble ${id === currentServerId ? 'active' : ''}`;
+                b.innerText = cachedData.servers[id].name.substring(0,3).toUpperCase();
+                b.onclick = () => { currentServerId = id; currentChannelId = Object.keys(cachedData.servers[id].channels)[0]; renderLayoutStructure(); };
+                sList.insertBefore(b, sList.lastElementChild);
+            });
+            document.getElementById('ui-server-title').innerText = cachedData.servers[currentServerId].name;
+            const cList = document.getElementById('ui-channel-list');
+            cList.innerHTML = '';
+            Object.keys(cachedData.servers[currentServerId].channels).forEach(chId => {
+                cList.innerHTML += `<div class="directory-item ${chId === currentChannelId ? 'active' : ''}" onclick="currentChannelId='${chId}';renderLayoutStructure();">${cachedData.servers[currentServerId].channels[chId]}</div>`;
+            });
+            document.getElementById('ui-active-title').innerText = `// ${cachedData.servers[currentServerId].channels[currentChannelId]}`;
+            renderDataFeeds();
+        }
+
+        function renderDataFeeds() {
+            const stream = document.getElementById('ui-message-stream');
+            stream.innerHTML = '';
+            (cachedData.messages[currentChannelId] || []).forEach(data => {
+                stream.innerHTML += `<div class="entry-row"><div class="entry-badge">${data.avatar || '🔌'}</div><div class="entry-contents"><div class="entry-meta"><span class="entry-user">${data.username}</span><span class="entry-stamp">${data.timestamp}</span></div><div class="entry-text">${data.content}</div></div></div>`;
+            });
+            stream.scrollTop = stream.scrollHeight;
+        }
+
+        function toggleModal(id, isOpen) { document.getElementById(id).style.display = isOpen ? 'flex' : 'none'; if(!isOpen && id === 'modal-webhook') document.getElementById('webhook-output').style.display = 'none'; }
+        async function submitServer() { const name = document.getElementById('server-name-input').value; if(!name) return; const res = await fetch('/api/servers', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name }) }); const d = await res.json(); currentServerId = d.id; currentChannelId = d.defaultChannel; document.getElementById('server-name-input').value = ''; toggleModal('modal-server', false); await syncDataCache(true); }
+        async function submitChannel() { const name = document.getElementById('channel-name-input').value; if(!name) return; await fetch('/api/channels', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ serverId: currentServerId, name }) }); document.getElementById('channel-name-input').value = ''; toggleModal('modal-channel', false); await syncDataCache(true); }
+        async function submitWebhook() { const name = document.getElementById('hook-name').value; const avatar = document.getElementById('hook-avatar').value; const res = await fetch('/api/webhooks', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ channelId: currentChannelId, name, avatar }) }); const d = await res.json(); document.getElementById('webhook-url-box').innerText = d.webhookUrl; document.getElementById('webhook-output').style.display = 'block'; }
+    </script>
+</body>
+</html>
